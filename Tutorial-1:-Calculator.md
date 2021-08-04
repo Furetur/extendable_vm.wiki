@@ -7,7 +7,7 @@ We will write a calculator VM that
 * can increment integers
 * can fetch any integer from the constant pool
 
-# Values for type parameters
+# Type parameters `Constant` and `Value`
 
 The VM state is represented by a `Machine<Constant, Value>` struct, where `Constant` is the type of constants in the constant pool and `Value` is the type of operands.
 
@@ -84,7 +84,7 @@ We can see that this instruction, unlike other instructions, accepts an argument
 
 ```rust
 const CONSTANT_INSTRUCTION: Instruction<i32, i32> = Instruction {
-    op_code: 1,
+    op_code: 2,
     name: "CONSTANT",
     instruction_fn: InstructionFn::Raw {
         // this instruction accepts 1 1-byte argument -- the index of the constant
@@ -105,5 +105,80 @@ fn constant_instruction(
     // push constant onto stack
     machine.push_operand(*constant);
     Ok(())
+}
+```
+
+## Building and running the machine
+
+Now we have to create an array of all our instructions and run the VM. Of course, our VM has to execute some code so I've written a small piece of bytecode for it.
+
+```rust
+const INSTRUCTIONS: [&Instruction<i32, i32>; 3] = [
+    &ADD_INSTRUCTION,
+    &CONSTANT_INSTRUCTION,
+    &INC_INSTRUCTION
+];
+
+fn main() {
+    // build the instructions table
+    let instructions_table = InstructionTable::instructions(&INSTRUCTIONS);
+    // code that will be executed
+    let code = Code {
+        chunks: vec![Chunk {
+            constants: vec![
+                1, // @0
+                2  // @1
+            ],
+            code: vec![
+                2, 0, // CONSTANT @0
+                2, 1, // CONSTANT @1
+                1,    // ADD
+                0     // INC
+            ]
+        }]
+    };
+    // initialize the machine
+    let mut machine = Machine::new(&code, instructions_table);
+    // push the first call frame
+    machine.push_frame(0, "main".to_string(), 0);
+    // start the machine
+    machine.start();
+    // print the value on top of the stack
+    println!("{}", machine.pop_operand().unwrap());
+}
+```
+
+# Using operators to simplify writing instructions
+
+## `INC` instruction as an unary operator
+
+We can look at `INC` as an unary operator `x -> x + 1`. Unary operators can be implemented easily with `InstructionFn::UnaryOp` because the library handles stack manipulations for you.
+
+```rust
+const INC_INSTRUCTION: Instruction<i32, i32> = Instruction {
+    op_code: 0, // unique instruction ID
+    name: "INC",
+    instruction_fn: InstructionFn::UnaryOp(inc_operator)
+};
+
+fn inc_operator(value: i32) -> Result<i32, Exception> {
+    println!("Incrementing {}", value);
+    Ok(value + 1)
+}
+```
+
+## `ADD` instruction as a binary operator
+
+Similarly, `ADD` instruction can be viewed as a binary operator: `(left, right) -> left + right`.
+
+```rust
+const ADD_INSTRUCTION: Instruction<i32, i32> = Instruction {
+    op_code: 1,
+    name: "ADD",
+    instruction_fn: InstructionFn::BinaryOp(add_operator)
+};
+
+fn add_operator(left: i32, right: i32) -> Result<i32, Exception> {
+    Ok(left + right)
 }
 ```
